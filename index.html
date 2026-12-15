@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f14">
+  <meta name="description" content="Send photos, videos and stories from one screen to a phone camera using animated QR codes. No internet, no Bluetooth.">
+  <title>LightBeam: files through light</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="bar">
+    <button class="back" id="back" hidden aria-label="Back">←</button>
+    <div class="brand"><span class="beam" aria-hidden="true"></span>LightBeam</div>
+    <span class="pill" id="net-pill" title="Everything runs on this device">offline-ready</span>
+  </header>
+
+  <main>
+    <!-- HOME -->
+    <section class="view" id="v-home">
+      <h1>Send files through <em>light</em></h1>
+      <p class="lead">A photo, a video or a long story jumps from one screen to a phone camera as a stream of flashing QR codes. No internet, Wi-Fi, Bluetooth or cable.</p>
+      <h3 class="group">Motion QR <span>fast · photos, videos, stories</span></h3>
+      <div class="choices">
+        <button class="choice" data-go="v-send">
+          <span class="icon" aria-hidden="true">▣</span>
+          <strong>Send</strong>
+          <small>Show a file as moving QR codes</small>
+        </button>
+        <button class="choice" data-go="v-recv">
+          <span class="icon" aria-hidden="true">◉</span>
+          <strong>Receive</strong>
+          <small>Catch the file with your camera</small>
+        </button>
+      </div>
+      <h3 class="group">Flashlight <span>slow · Li-Fi style, short messages</span></h3>
+      <div class="choices">
+        <button class="choice flash" data-go="v-fsend">
+          <span class="icon" aria-hidden="true">✺</span>
+          <strong>Blink</strong>
+          <small>Send a message with the flashlight or screen</small>
+        </button>
+        <button class="choice flash" data-go="v-frecv">
+          <span class="icon" aria-hidden="true">◎</span>
+          <strong>Watch</strong>
+          <small>Read the blinks with your camera</small>
+        </button>
+      </div>
+      <button class="btn ghost" id="install" hidden>Install as app (works offline)</button>
+
+      <details class="science">
+        <summary>How does it work? (science corner)</summary>
+        <ol>
+          <li><b>Bits from light.</b> A QR code is a grid of black and white squares. Each square is one bit (0 or 1). A big QR code holds about 1&nbsp;KB.</li>
+          <li><b>Motion QR.</b> One code can't hold a photo, so the file is cut into small blocks and the screen flashes a new code about 10 times a second, like a flip-book.</li>
+          <li><b>Fountain code.</b> Each frame isn't one block. It's a random mix of blocks combined with XOR. Any set of frames slightly bigger than the file is enough to rebuild it, so missed frames don't matter. It's like filling a bucket from a fountain: it doesn't matter <i>which</i> drops you catch.</li>
+          <li><b>Colour mode (8 colours).</b> Three QR codes are layered in red, green and blue. Each square becomes one of 2×2×2 = 8 colours and carries 3 bits, so it's 3× faster.</li>
+          <li><b>Checksum.</b> At the end a CRC-32 fingerprint proves that every single bit arrived correctly.</li>
+          <li><b>Flashlight (Li-Fi style).</b> Light ON = 1, OFF = 0, one bit at a time, like an old serial cable. The camera takes only 30 pictures a second and the flashlight takes time to switch, so each bit must last about 3 camera frames (Nyquist). That limits it to about 4–10 bits per second.</li>
+        </ol>
+        <table class="compare">
+          <thead><tr><th>Method</th><th>Speed</th><th>2&nbsp;MB video</th></tr></thead>
+          <tbody>
+            <tr><td>Phone flashlight blinking</td><td>~4–10 bits/s</td><td>~1–2 months</td></tr>
+            <tr><td>Motion QR (black &amp; white)</td><td>~3–9 KB/s</td><td>~4–10 min</td></tr>
+            <tr><td>Motion QR (8-colour)</td><td>~7–25 KB/s</td><td>~1.5–5 min</td></tr>
+          </tbody>
+        </table>
+      </details>
+    </section>
+
+    <!-- SEND: choose -->
+    <section class="view" id="v-send" hidden>
+      <h2>What do you want to send?</h2>
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab active" data-tab="file" aria-selected="true">Photo / video / file</button>
+        <button role="tab" class="tab" data-tab="text" aria-selected="false">Text / story</button>
+      </div>
+      <div class="tabpane" data-pane="file">
+        <label class="drop" id="drop">
+          <input type="file" id="file-input">
+          <span id="file-label">Tap to choose a file<br><small>or drop it here</small></span>
+        </label>
+      </div>
+      <div class="tabpane" data-pane="text" hidden>
+        <textarea id="text-input" rows="8" placeholder="Type or paste a long story…"></textarea>
+        <button class="btn small ghost" id="sample-story">Use a sample story</button>
+      </div>
+
+      <h3>Speed</h3>
+      <div class="presets" id="presets">
+        <button class="preset" data-block="120"><b>Easy</b><small>small code, any phone</small></button>
+        <button class="preset active" data-block="300"><b>Normal</b><small>good balance</small></button>
+        <button class="preset" data-block="550"><b>Fast</b><small>good camera</small></button>
+        <button class="preset" data-block="900"><b>Turbo</b><small>big screen, steady hand</small></button>
+      </div>
+      <label class="row">Frames per second <output id="fps-out">10</output>
+        <input type="range" id="fps" min="2" max="20" value="10">
+      </label>
+      <label class="row check"><input type="checkbox" id="rgb"> 8-colour mode (3× faster, experimental)</label>
+
+      <p class="estimate" id="estimate">Choose something to send.</p>
+      <button class="btn primary big" id="start-send" disabled>Start beaming ▶</button>
+    </section>
+
+    <!-- SEND: running -->
+    <section class="view stage" id="v-beam" hidden>
+      <div class="qr-wrap" id="qr-wrap"><canvas id="qr"></canvas></div>
+      <div class="beam-info">
+        <div class="stats" id="send-stats"></div>
+        <div class="controls">
+          <label class="row compact">fps <output id="fps2-out">10</output>
+            <input type="range" id="fps2" min="2" max="20" value="10">
+          </label>
+          <button class="btn small" id="pause">Pause</button>
+          <button class="btn small" id="fullscreen">Full screen</button>
+          <button class="btn small danger" id="stop-send">Stop</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECEIVE -->
+    <section class="view" id="v-recv" hidden>
+      <div class="camera">
+        <video id="video" playsinline muted autoplay></video>
+        <div class="aim" aria-hidden="true"></div>
+        <div class="cam-msg" id="cam-msg">Starting camera…</div>
+      </div>
+      <canvas id="grid" class="grid" aria-label="Blocks unlocked"></canvas>
+      <p class="hint grid-hint">Each square is one block of the file. They light up as the fountain code unlocks them, mostly in a rush near the end.</p>
+      <div class="progress"><div id="bar"></div></div>
+      <div class="stats" id="recv-stats">Point the camera at the moving QR code.</div>
+      <div class="controls">
+        <label class="row compact">Mode
+          <select id="recv-mode">
+            <option value="auto">Auto</option>
+            <option value="bw">Black &amp; white</option>
+            <option value="rgb">8-colour</option>
+          </select>
+        </label>
+        <button class="btn small" id="switch-cam" hidden>Switch camera</button>
+        <button class="btn small danger" id="reset-recv">Start over</button>
+      </div>
+      <p class="hint">Tips: fill the square with the code, hold steady about 20–40&nbsp;cm away, and turn screen brightness up.</p>
+    </section>
+
+
+    <!-- FLASH: send setup -->
+    <section class="view" id="v-fsend" hidden>
+      <h2>Blink a message</h2>
+      <h3>Light source</h3>
+      <div class="presets two" id="flash-source">
+        <button class="preset active" data-src="torch"><b>Phone flashlight</b><small>Android (Chrome)</small></button>
+        <button class="preset" data-src="screen"><b>Screen flash</b><small>any phone or laptop</small></button>
+      </div>
+      <div class="torch-row" id="torch-row">
+        <button class="btn small ghost" id="torch-test">Test my flashlight</button>
+        <span class="muted" id="torch-status"></span>
+      </div>
+      <h3>Message</h3>
+      <textarea id="flash-text" rows="3" maxlength="200" placeholder="Type a short message, like your name">Hello from LightBeam!</textarea>
+      <h3>Speed</h3>
+      <div class="presets" id="flash-speed">
+        <button class="preset" data-t="250"><b>Safe</b><small>4 bits/s</small></button>
+        <button class="preset active" data-t="150"><b>Normal</b><small>6.7 bits/s</small></button>
+        <button class="preset" data-t="100"><b>Fast</b><small>10 bits/s, may need a retry</small></button>
+        <button class="preset" data-t="66"><b>Turbo</b><small>15 bits/s, 60 fps camera</small></button>
+      </div>
+      <label class="row check"><input type="checkbox" id="flash-repeat" checked> Repeat until stopped</label>
+      <p class="estimate" id="flash-estimate"></p>
+      <button class="btn primary big" id="flash-start">Start blinking ▶</button>
+    </section>
+
+    <!-- FLASH: blinking -->
+    <section class="view" id="v-fbeam" hidden>
+      <div class="flash-screen" id="flash-screen" aria-hidden="true"></div>
+      <div class="flash-panel">
+        <div class="lamp-row">
+          <div class="lamp" id="lamp" aria-label="Light state"></div>
+          <div>
+            <div class="flash-msg" id="flash-msg"></div>
+            <div class="bitstrip" id="bitstrip"></div>
+          </div>
+        </div>
+        <div class="stats" id="fsend-stats"></div>
+        <div class="controls">
+          <button class="btn small danger" id="flash-stop">Stop</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- FLASH: receive -->
+    <section class="view" id="v-frecv" hidden>
+      <div class="camera wide">
+        <video id="fvideo" playsinline muted autoplay></video>
+        <div class="cam-msg" id="fcam-msg">Starting camera…</div>
+      </div>
+      <canvas id="wave" class="wave" aria-label="Brightness over time"></canvas>
+      <div class="stats" id="frecv-stats">Point the camera at the blinking light.</div>
+      <div class="live" id="flive" aria-live="polite"></div>
+      <ul class="messages" id="fmessages"></ul>
+      <p class="hint">Tips: hold the phones 10–30&nbsp;cm apart with the light pointing into the camera. A darker room works best. The sender repeats the message, so if one pass fails, the next one usually gets through.</p>
+    </section>
+
+    <!-- RECEIVE: done -->
+    <section class="view" id="v-done" hidden>
+      <h2>✅ Received!</h2>
+      <div class="result-stats" id="done-stats"></div>
+      <div class="preview" id="preview"></div>
+      <div class="controls">
+        <a class="btn primary" id="download" download>Save file</a>
+        <button class="btn" id="share" hidden>Share</button>
+        <button class="btn ghost" id="again">Receive another</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/jsQR.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/sender.js"></script>
+  <script src="js/receiver.js"></script>
+  <script src="js/flash-core.js"></script>
+  <script src="js/flash.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- End-to-end harness: a sender and a receiver side by side. The receiver's
+     "camera" is a live video of the sender's QR canvas, scaled, blurred and
+     dimmed a little like a real camera would see it. Driven by e2e.cjs. -->
+<html><body style="margin:0;display:flex;gap:8px;background:#222">
+<iframe id="s" src="../index.html" style="width:900px;height:760px;border:0"></iframe>
+<iframe id="r" src="../index.html" style="width:420px;height:760px;border:0"></iframe>
+<canvas id="cam" width="1280" height="720" style="display:none"></canvas>
+<script>
+  const cam = document.getElementById('cam');
+  const g = cam.getContext('2d');
+  let camMode = 'qr';
+  let torchOn = false;
+  function draw() {
+    if (camMode !== 'qr') {
+      // Flashlight test: whole picture is room-dim or lit, plus a little noise.
+      let lit = torchOn;
+      if (camMode === 'screen') {
+        const el = document.getElementById('s').contentDocument?.getElementById('flash-screen');
+        lit = !!el && getComputedStyle(el).backgroundColor === 'rgb(255, 255, 255)';
+      }
+      const base = lit ? 225 : 55;
+      g.fillStyle = `rgb(${base},${base},${base - 10})`;
+      g.fillRect(0, 0, 1280, 720);
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      g.fillRect(Math.random() * 1200, Math.random() * 650, 80, 70);
+      requestAnimationFrame(draw);
+      return;
+    }
+    const q = document.getElementById('s').contentDocument?.getElementById('qr');
+    g.fillStyle = '#d8d8d8';
+    g.fillRect(0, 0, 1280, 720);
+    if (q && q.width) {
+      g.save();
+      g.filter = 'blur(0.6px) brightness(0.9) contrast(0.9)';
+      g.translate(640, 360);
+      g.rotate(0.03);
+      const side = 600;
+      g.drawImage(q, -side / 2, -side / 2, side, side);
+      g.restore();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+  window.flashCamera = (mode) => {
+    camMode = mode;
+    window.fakeCamera();
+  };
+  // A pretend phone flashlight for the sender: reports torch support and
+  // switches 40 ms after being asked, like a real (slow-ish) torch.
+  window.fakeTorch = () => {
+    const w = document.getElementById('s').contentWindow;
+    w.navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      c.getContext('2d').fillRect(0, 0, 16, 16);
+      const stream = c.captureStream(5);
+      const track = stream.getVideoTracks()[0];
+      track.getCapabilities = () => ({ torch: true });
+      track.applyConstraints = async (cs) => {
+        await new Promise((r) => setTimeout(r, 40));
+        torchOn = !!cs.advanced[0].torch;
+      };
+      return stream;
+    };
+  };
+  window.fakeCamera = () => {
+    const w = document.getElementById('r').contentWindow;
+    w.navigator.mediaDevices.getUserMedia = async () => cam.captureStream(30);
+  };
+</script>
+</body></html>
