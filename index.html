@@ -55,7 +55,7 @@
         <summary>How does it work? (science corner)</summary>
         <ol>
           <li><b>Bits from light.</b> A QR code is a grid of black and white squares. Each square is one bit (0 or 1). A big QR code holds about 1&nbsp;KB.</li>
-          <li><b>Motion QR.</b> One code can't hold a photo, so the file is cut into small blocks and the screen flashes a new code about 10 times a second, like a flip-book.</li>
+          <li><b>Motion QR.</b> One code can't hold a photo, so the file is cut into small blocks and the screen flashes new codes 10 to 30 times a second, like a flip-book. Showing 2 or 4 codes at once multiplies the speed, because the camera reads them all from one picture.</li>
           <li><b>Fountain code.</b> Each frame isn't one block. It's a random mix of blocks combined with XOR. Any set of frames slightly bigger than the file is enough to rebuild it, so missed frames don't matter. It's like filling a bucket from a fountain: it doesn't matter <i>which</i> drops you catch.</li>
           <li><b>Colour mode (8 colours).</b> Three QR codes are layered in red, green and blue. Each square becomes one of 2×2×2 = 8 colours and carries 3 bits, so it's 3× faster.</li>
           <li><b>Checksum.</b> At the end a CRC-32 fingerprint proves that every single bit arrived correctly.</li>
@@ -92,13 +92,16 @@
 
       <h3>Speed</h3>
       <div class="presets" id="presets">
-        <button class="preset" data-block="120"><b>Easy</b><small>small code, any phone</small></button>
-        <button class="preset active" data-block="300"><b>Normal</b><small>good balance</small></button>
-        <button class="preset" data-block="550"><b>Fast</b><small>good camera</small></button>
-        <button class="preset" data-block="900"><b>Turbo</b><small>big screen, steady hand</small></button>
+        <button class="preset" data-block="300" data-codes="1" data-fps="10"><b>Easy</b><small>1 code · any phone · ~3 KB/s</small></button>
+        <button class="preset active" data-block="550" data-codes="2" data-fps="15"><b>Fast</b><small>2 codes at once · ~16 KB/s</small></button>
+        <button class="preset" data-block="300" data-codes="4" data-fps="20"><b>Turbo</b><small>4 codes at once · ~24 KB/s</small></button>
+        <button class="preset" data-block="550" data-codes="4" data-fps="20"><b>Max</b><small>4 big codes · Android app or great camera · ~44 KB/s</small></button>
       </div>
-      <label class="row">Frames per second <output id="fps-out">10</output>
-        <input type="range" id="fps" min="2" max="20" value="10">
+      <label class="row">Codes on screen
+        <select id="codes"><option value="1">1</option><option value="2" selected>2 side by side</option><option value="4">4 (2 × 2)</option></select>
+      </label>
+      <label class="row">Frames per second <output id="fps-out">15</output>
+        <input type="range" id="fps" min="2" max="30" value="15">
       </label>
       <label class="row check"><input type="checkbox" id="rgb"> 8-colour mode (3× faster, experimental)</label>
 
@@ -112,8 +115,8 @@
       <div class="beam-info">
         <div class="stats" id="send-stats"></div>
         <div class="controls">
-          <label class="row compact">fps <output id="fps2-out">10</output>
-            <input type="range" id="fps2" min="2" max="20" value="10">
+          <label class="row compact">fps <output id="fps2-out">15</output>
+            <input type="range" id="fps2" min="2" max="30" value="15">
           </label>
           <button class="btn small" id="pause">Pause</button>
           <button class="btn small" id="fullscreen">Full screen</button>
@@ -221,6 +224,8 @@
   <script src="vendor/qrcode.js"></script>
   <script src="vendor/jsQR.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/qrgen.js"></script>
+  <script src="js/scan-core.js"></script>
   <script src="js/sender.js"></script>
   <script src="js/receiver.js"></script>
   <script src="js/flash-core.js"></script>

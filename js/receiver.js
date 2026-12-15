@@ -28,6 +28,7 @@
 
     stop() {
       this.running = false;
+      if (this.pool) { this.pool.forEach((w) => w.terminate()); this.pool = null; }
       if (this.stream) this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
       this.els.video.srcObject = null;
@@ -43,6 +44,7 @@
       this.scanWindow = [];
       this.locked = null; // 'bw' or 'rgb' once one works
       this.misses = 0;
+      this.inflight = 0;
       this.finishing = false;
       this._drawGrid();
       this.els.bar.style.width = '0%';
@@ -113,92 +115,132 @@
       else requestAnimationFrame(next);
     }
 
-    async _tick() {
+    /**
+     * Every new camera picture goes to whichever scanner is free right now.
+     * Scanning happens off the main thread (or inside the browser's own
+     * detector), so several pictures are read at the same time.
+     */
+    _tick() {
       if (!this.running) return;
       try {
-        if (this.els.video.readyState >= 2) await this._scan();
+        if (this.els.video.readyState >= 2) this._dispatch();
       } catch (err) {
         console.error(err);
       }
       this._schedule();
     }
 
-    /** Grab the centre square (what the on-screen target shows). */
+    _jobMode() {
+      const mode = this.els.mode.value;
+      return mode === 'auto' ? (this.locked || 'auto') : mode;
+    }
+
+    _startPool() {
+      if (this.pool) return;
+      this.pool = [];
+      const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+      try {
+        for (let i = 0; i < n; i++) {
+          const w = new Worker('js/scan-worker.js');
+          w.busy = false;
+          w.onmessage = (e) => { w.busy = false; this._results(e.data.texts, e.data.mode, e.data.tiling); };
+          w.onerror = (e) => { e.preventDefault(); w.busy = false; };
+          this.pool.push(w);
+        }
+      } catch (_) {
+        this.pool = []; // no workers: scan on the page itself
+      }
+    }
+
+    _dispatch() {
+      const mode = this._jobMode();
+      if (this.detector) {
+        if (this.inflight >= 2) return;
+        const S = this._grab(1600);
+        if (!S) return;
+        this._counted();
+        this.inflight++;
+        const p = mode === 'rgb' ? this._detectRgb() : this._detectBw(mode);
+        p.then((r) => this._results(r.texts, r.mode))
+          .catch(() => {})
+          .finally(() => { this.inflight--; });
+        return;
+      }
+      this._startPool();
+      const S0 = (navigator.hardwareConcurrency || 2) >= 4 ? 1100 : 900;
+      if (!this.pool.length) {
+        if (this.inflight) return;
+        if (!this._grab(800)) return;
+        this._counted();
+        const img = this.ctx.getImageData(0, 0, this.gw, this.gh);
+        const r = LBScan.scan(img.data, this.gw, this.gh, mode, 4, this.tiling);
+        this._results(r.texts, r.mode, r.tiling);
+        return;
+      }
+      const w = this.pool.find((x) => !x.busy);
+      if (!w) return; // every scanner is busy: skip this picture
+      if (!this._grab(S0)) return;
+      this._counted();
+      const img = this.ctx.getImageData(0, 0, this.gw, this.gh);
+      w.busy = true;
+      w.postMessage({ buf: img.data.buffer, w: this.gw, h: this.gh, mode, max: 4, prefer: this.tiling }, [img.data.buffer]);
+    }
+
+    _counted() {
+      this.scans++;
+      const now = performance.now();
+      this.scanWindow.push(now);
+      while (this.scanWindow.length && now - this.scanWindow[0] > 2000) this.scanWindow.shift();
+    }
+
+    /** Grab the whole camera picture, long side scaled to `maxSide`. */
     _grab(maxSide) {
       const v = this.els.video;
       const vw = v.videoWidth, vh = v.videoHeight;
       if (!vw || !vh) return null;
-      const side = Math.floor(Math.min(vw, vh) * 0.86);
-      const S = Math.min(side, maxSide);
-      if (this.canvas.width !== S) this.canvas.width = this.canvas.height = S;
-      this.ctx.drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, S, S);
-      return S;
+      const k = Math.min(1, maxSide / Math.max(vw, vh));
+      const w = Math.round(vw * k), h = Math.round(vh * k);
+      if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+      this.ctx.drawImage(v, 0, 0, w, h);
+      this.gw = w; this.gh = h;
+      return w;
     }
 
-    async _decodeImage(source, S, imageData) {
-      if (this.detector) {
-        const codes = await this.detector.detect(source);
-        return codes.map((c) => c.rawValue);
-      }
-      const r = jsQR(imageData.data, S, S, { inversionAttempts: 'dontInvert' });
-      return r ? [r.data] : [];
-    }
-
-    async _tryBw(S) {
-      const img = this.detector ? null : this.ctx.getImageData(0, 0, S, S);
-      return this._decodeImage(this.canvas, S, img);
+    async _detectBw(mode) {
+      const texts = (await this.detector.detect(this.canvas)).map((c) => c.rawValue);
+      if (texts.length || mode === 'bw') return { texts, mode: 'bw' };
+      return this._detectRgb();
     }
 
     /** 8-colour mode: split red, green and blue into three grey images. */
-    async _tryRgb(S) {
-      const src = this.ctx.getImageData(0, 0, S, S).data;
-      if (this.chan.width !== S) this.chan.width = this.chan.height = S;
+    async _detectRgb() {
+      const W = this.gw, H = this.gh;
+      const src = this.ctx.getImageData(0, 0, W, H).data;
+      if (this.chan.width !== W || this.chan.height !== H) { this.chan.width = W; this.chan.height = H; }
       const texts = [];
       for (let ch = 0; ch < 3; ch++) {
-        const img = this.chanCtx.createImageData(S, S);
+        const img = this.chanCtx.createImageData(W, H);
         const d = img.data;
         for (let i = 0; i < d.length; i += 4) {
           const v = src[i + ch];
           d[i] = d[i + 1] = d[i + 2] = v;
           d[i + 3] = 255;
         }
-        if (this.detector) {
-          this.chanCtx.putImageData(img, 0, 0);
-          texts.push(...(await this.detector.detect(this.chan)).map((c) => c.rawValue));
-        } else {
-          const r = jsQR(d, S, S, { inversionAttempts: 'dontInvert' });
-          if (r) texts.push(r.data);
-        }
+        this.chanCtx.putImageData(img, 0, 0);
+        texts.push(...(await this.detector.detect(this.chan)).map((c) => c.rawValue));
       }
-      return texts;
+      return { texts, mode: 'rgb' };
     }
 
-    async _scan() {
-      const mode = this.els.mode.value;
-      // jsQR is pure JavaScript, so give it a smaller picture than the
-      // built-in scanner to keep the frame rate up.
-      const S = this._grab(this.detector ? 1100 : 720);
-      if (!S) return;
-      this.scans++;
-      const now = performance.now();
-      this.scanWindow.push(now);
-      while (this.scanWindow.length && now - this.scanWindow[0] > 2000) this.scanWindow.shift();
-
-      let order;
-      if (mode === 'bw') order = ['bw'];
-      else if (mode === 'rgb') order = ['rgb'];
-      else order = this.locked ? [this.locked] : ['bw', 'rgb'];
-
+    _results(texts, mode, tiling) {
+      if (!this.running) return;
       let got = 0;
-      for (const m of order) {
-        const texts = m === 'bw' ? await this._tryBw(S) : await this._tryRgb(S);
-        for (const t of texts) if (this._handleText(t)) got++;
-        if (got) { this.locked = m; break; }
-      }
-      if (got) this.misses = 0;
-      else if (++this.misses > 20) this.locked = null;
+      for (const t of texts) if (this._handleText(t)) got++;
+      if (got) { this.misses = 0; this.locked = mode; if (tiling) this.tiling = tiling; }
+      else if (++this.misses > 20) { this.locked = null; this.tiling = null; }
       this.els.aim.classList.toggle('hit', got > 0);
-      if (this.decoder && (this.scans % 3 === 0 || this.decoder.done)) this._ui();
+      const now = performance.now();
+      if (this.decoder && (now - (this.lastUi || 0) > 120 || this.decoder.done)) { this.lastUi = now; this._ui(); }
       if (this.decoder && this.decoder.done && !this.finishing) this._finish();
     }
 
@@ -232,6 +274,7 @@
       const rate = perSec * d.blockSize;
       const eta = perSec > 0 ? Math.max(0, need - d.received) / perSec : 0;
       const scanFps = this.scanWindow.length / 2;
+      const perPic = this.scans ? this.reads / this.scans : 0;
       this.els.bar.style.width = (frac * 100).toFixed(1) + '%';
       this.els.stats.innerHTML =
         `<span class="big">${Math.floor(frac * 100)}%</span>` +
@@ -239,7 +282,7 @@
         `<span>${d.solved}/${d.K} blocks unlocked · ${fmtBytes(d.totalLen)}</span>` +
         `<span>${d.received} frames caught</span>` +
         `<span>${secs.toFixed(1)} s${eta && frac < 1 ? ` · ~${fmtTime(eta)} left` : ''}</span>` +
-        `<span>camera ${scanFps.toFixed(0)} scans/s${this.locked === 'rgb' ? ' · 8-colour' : ''}</span>`;
+        `<span>camera ${scanFps.toFixed(0)} pictures/s · ${perPic.toFixed(1)} codes each${this.locked === 'rgb' ? ' · 8-colour' : ''}</span>`;
       this._drawGrid();
     }
 

@@ -49,30 +49,40 @@ The camera only works on pages served over **https** (or `localhost`). That's a 
 
 ## Speed settings
 
-| Preset | Bytes per frame | QR size | At 10 fps |
-|---|---|---|---|
-| Easy | 120 | version 7 | 1.2 KB/s |
-| Normal | 300 | version 12 | 3 KB/s |
-| Fast | 550 | version 17 | 5.5 KB/s |
-| Turbo | 900 | version 22 | 9 KB/s |
+Speed = **codes on screen × colour layers × frames per second × bytes per code.** The big jump comes from showing several QR codes at once: the camera reads them all from one picture.
 
-**8-colour mode** layers three QR codes in red, green and blue, so each frame carries 3× the data. How much faster it really is depends on the receiver. Phones with the built-in scanner (Android Chrome) get close to 3×. With jsQR (iPhone) the camera has to decode three codes per frame, so the gain is smaller. It is experimental: it needs a bright, steady screen.
+| Preset | Codes at once | Bytes per code (QR size) | fps | On screen |
+|---|---|---|---|---|
+| Easy | 1 | 300 (version 12) | 10 | 3 KB/s |
+| Fast (default) | 2 side by side | 550 (version 17) | 15 | 16 KB/s |
+| Turbo | 4 (2 × 2) | 300 (version 12) | 20 | 24 KB/s |
+| Max | 4 (2 × 2) | 550 (version 17) | 20 | 44 KB/s |
 
-Measured in the automated test, where a simulated camera is slightly blurred, rotated and dimmed, and the sender and receiver share one CPU:
+**8-colour mode** layers three QR codes in red, green and blue, so each frame carries 3× the data. It is experimental: it needs a bright, steady screen.
+
+### How the fast design works
+
+- **Sender:** the QR maths runs in a background worker that keeps about one second of frames ready. The screen only copies pixels, so it never stutters, even at 30 fps.
+- **Receiver:** camera pictures go to a pool of background workers (up to 4), so several pictures are read at the same time and the camera view never freezes. Phones with a built-in scanner (Android Chrome, the Android app) read all codes natively.
+- **Finding several codes in one picture:** jsQR only returns one code and gets confused by the corner squares of neighbouring codes. So the receiver first finds the white gaps between codes (columns and rows with almost no dark pixels), cuts the picture into 1, 2 or 4 pieces there, and reads each piece. This works wherever the codes sit in the picture.
+
+Measured in the automated test (a simulated camera, slightly blurred, rotated and dimmed; sender and receiver share one 4-core computer):
 
 | File | Mode | Time | Speed | Extra frames needed |
 |---|---|---|---|---|
-| 2.4 KB story (zipped to 1.2 KB) | Normal, B&W | 0.5 s | ~4 KB/s | 1–3 extra frames (only 5 blocks) |
-| 55 KB PNG | Normal, B&W, 10 fps | 19.4 s | 2.8 KB/s | +1% |
-| 55 KB PNG | Fast, B&W, 15 fps | 9.8 s | 5.6 KB/s | +5% |
-| 55 KB PNG | Fast, 8-colour, 15 fps | 8.3 s | 6.6 KB/s | +2% |
+| 2.4 KB story (zipped to 1.2 KB) | Easy | 0.4 s | ~6 KB/s | 0–1 |
+| 55 KB PNG | Fast (2 codes) | 3.7 s | 15 KB/s | +3% |
+| 55 KB PNG | Turbo (4 codes) | 3.2 s | 17 KB/s | +2% |
+| 55 KB PNG | Max (4 big codes) | 2.5 s | 23 KB/s | +2% |
+| 55 KB PNG | 2 codes, 8-colour | 4.4 s | 13 KB/s | +0% |
+| 55 KB PNG | old design: 1 code, 15 fps | 9.8 s | 5.6 KB/s | +5% |
 
 Real phones will differ. Measuring your own devices is part of the experiment.
 
 ## Tips for a smooth demo
 
-- Use **Normal** at 10 fps first. Move to Fast or Turbo once it works with your phones.
-- Fill the on-screen square with the code, hold 20–40 cm away, and avoid reflections on the screen.
+- Start with **Fast**. If the receiver struggles, use Easy; if it's smooth, try Turbo or Max.
+- Fill the camera view with all the codes, hold 20–40 cm away, and avoid reflections on the screen.
 - Keep files small for live demos: a photo of 50–300 KB takes about 10 seconds to 2 minutes. A 2 MB video takes several minutes, which is good for showing the speed comparison.
 - Two senders close together don't break anything. Each transfer has its own ID, and the receiver sticks to the first one it sees.
 

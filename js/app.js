@@ -42,7 +42,7 @@
   // ------------------------------------------------------------ send setup
   let tab = 'file';
   let picked = null; // { name, mime, data }
-  let blockSize = 300;
+  let blockSize = 550;
 
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
     tab = t.dataset.tab;
@@ -81,10 +81,14 @@
   document.querySelectorAll('.preset').forEach((p) => p.addEventListener('click', () => {
     document.querySelectorAll('.preset').forEach((x) => x.classList.toggle('active', x === p));
     blockSize = +p.dataset.block;
+    $('codes').value = p.dataset.codes;
+    $('fps').value = p.dataset.fps;
+    $('fps-out').textContent = p.dataset.fps;
     updateEstimate();
   }));
   $('fps').addEventListener('input', () => { $('fps-out').textContent = $('fps').value; updateEstimate(); });
   $('rgb').addEventListener('change', updateEstimate);
+  $('codes').addEventListener('change', updateEstimate);
 
   function currentInput() {
     if (tab === 'text') {
@@ -105,15 +109,16 @@
     if (token !== estimateToken) return;
     const fps = +$('fps').value;
     const layers = $('rgb').checked ? 3 : 1;
+    const codes = +$('codes').value;
     const info = qrInfo(blockSize);
     const K = Math.ceil(packed.payload.length / blockSize);
-    const rate = fps * layers * blockSize;
-    const secs = (K * 1.05) / (fps * layers);
+    const rate = fps * layers * codes * blockSize;
+    const secs = (K * 1.05) / (fps * layers * codes);
     let html = `<b>${fmtBytes(input.data.length)}</b>` +
       (packed.compressed ? ` (zipped to ${fmtBytes(packed.payload.length)})` : '') +
-      ` → ${K} blocks · QR version ${info.version} (${info.modules}×${info.modules})` +
+      ` → ${K} blocks · ${codes} × QR version ${info.version} (${info.modules}×${info.modules})` +
       `<br>Speed <b>${fmtRate(rate)}</b> · about <b>${fmtTime(secs)}</b> to receive`;
-    if (secs > 600) html += `<br><span class="warn">That's a long time to hold a phone still. Try a smaller file, a faster preset, or 8-colour mode.</span>`;
+    if (secs > 600) html += `<br><span class="warn">That's a long time to hold a phone still. Try a smaller file, Turbo or Max, or 8-colour mode.</span>`;
     $('estimate').innerHTML = html;
   }
 
@@ -129,7 +134,7 @@
     $('fps2-out').textContent = fps;
     $('pause').textContent = 'Pause';
     show('v-beam');
-    sender.start({ payload: packed.payload, blockSize, fps, rgb: $('rgb').checked, label: input.name });
+    sender.start({ payload: packed.payload, blockSize, fps, rgb: $('rgb').checked, codes: +$('codes').value, label: input.name });
   });
   $('fps2').addEventListener('input', () => {
     $('fps2-out').textContent = $('fps2').value;

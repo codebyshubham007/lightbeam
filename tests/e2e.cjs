@@ -1,4 +1,4 @@
-// End-to-end: node lightbeam/tests/e2e.cjs  (needs Playwright + Chromium)
+// End-to-end: node tests/e2e.cjs  (needs Playwright + Chromium)
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const path = require('path');
@@ -41,23 +41,21 @@ async function transfer(page, { setup, mode = 'auto', expect }) {
       document.getElementById('sample-story').click(); return document.getElementById('text-input').value;
     });
 
-    console.log('1) sample story, Normal preset, black & white');
+    console.log('1) sample story, Easy preset (1 code), black & white');
     await transfer(page, {
-      setup: async (f) => { await f.click('[data-tab="text"]'); await f.click('#sample-story'); await f.fill('#fps', '12'); },
+      setup: async (f) => { await f.click('[data-tab="text"]'); await f.click('#sample-story'); await f.click('[data-codes="1"]'); },
       expect: async (rf) => {
         const got = await rf.$eval('#preview pre', (p) => p.textContent);
         if (got !== story) throw new Error('story mismatch');
       },
     });
 
-    console.log('2) 56 KB PNG image, Fast preset');
+    console.log('2) 56 KB PNG image, Fast preset (2 codes at once)');
     await transfer(page, {
       setup: async (f) => {
         await f.click('[data-tab="file"]');
         await f.setInputFiles('#file-input', path.join(ROOT, 'icons/icon-512.png'));
-        await f.click('[data-block="550"]');
-        await f.fill('#fps', '15');
-        await f.dispatchEvent('#fps', 'input');
+        await f.click('[data-codes="2"]');
       },
       expect: async (rf) => {
         const href = await rf.$eval('#download', (a) => a.href);
@@ -68,9 +66,9 @@ async function transfer(page, { setup, mode = 'auto', expect }) {
       },
     });
 
-    console.log('3) sample story in 8-colour mode');
+    console.log('3) sample story in 8-colour mode, 1 code');
     await transfer(page, {
-      setup: async (f) => { await f.click('[data-tab="text"]'); await f.click('#sample-story'); await f.check('#rgb'); },
+      setup: async (f) => { await f.click('[data-tab="text"]'); await f.click('#sample-story'); await f.click('[data-codes="1"]'); await f.check('#rgb'); },
       mode: 'auto',
       expect: async (rf) => {
         const got = await rf.$eval('#preview pre', (p) => p.textContent);
@@ -78,13 +76,23 @@ async function transfer(page, { setup, mode = 'auto', expect }) {
       },
     });
 
-    console.log('4) same image in 8-colour mode (should be ~3x faster)');
+    console.log('4) same image, Turbo preset (4 codes at once)');
     await transfer(page, {
       setup: async (f) => {
         await f.setInputFiles('#file-input', path.join(ROOT, 'icons/icon-512.png'));
-        await f.click('[data-block="550"]');
-        await f.fill('#fps', '15');
-        await f.dispatchEvent('#fps', 'input');
+        await f.click('[data-codes="4"][data-block="300"]');
+      },
+      mode: 'bw',
+      expect: async (rf) => {
+        await rf.waitForFunction(() => document.querySelector('#preview img')?.naturalWidth === 512);
+      },
+    });
+
+    console.log('5) same image, 2 codes in 8-colour mode');
+    await transfer(page, {
+      setup: async (f) => {
+        await f.setInputFiles('#file-input', path.join(ROOT, 'icons/icon-512.png'));
+        await f.click('[data-codes="2"]');
         await f.check('#rgb');
       },
       mode: 'rgb',
@@ -94,7 +102,7 @@ async function transfer(page, { setup, mode = 'auto', expect }) {
     });
     await page.screenshot({ path: path.join(ROOT, 'tests', 'e2e-last.png') });
 
-    for (const [n, src] of [[5, 'screen'], [6, 'torch']]) {
+    for (const [n, src] of [[6, 'screen'], [7, 'torch']]) {
       console.log(`${n}) flashlight message, ${src === 'screen' ? 'screen flash' : 'phone torch (simulated, 40 ms lag)'}, 150 ms per bit`);
       await page.reload();
       await page.waitForTimeout(500);
