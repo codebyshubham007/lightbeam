@@ -35,7 +35,7 @@ The physics lesson: a 30 fps camera can't reliably see a bit shorter than about 
 
 The camera only works on pages served over **https** (or `localhost`). That's a browser security rule.
 
-- **Best option: host it once and install it.** Upload this `lightbeam/` folder to any free static host, such as GitHub Pages, Netlify Drop or Cloudflare Pages. Open the link on each phone once and tap **Install as app** (or "Add to Home screen"). After that it runs with no internet at all.
+- **Best option: host it once and install it.** Upload this folder to any free static host, such as GitHub Pages, Netlify Drop or Cloudflare Pages. Open the link on each phone once and tap **Install as app** (or "Add to Home screen"). After that it runs with no internet at all.
 - **Sender only:** you can just double-click `index.html` on a laptop. Sending doesn't need the camera, so `file://` works.
 - **Local testing on a laptop:** `cd lightbeam && python3 -m http.server 8000`, then open `http://localhost:8000`.
 
@@ -108,7 +108,7 @@ tests/                unit tests and the end-to-end browser test
 ## Tests
 
 ```bash
-node --test lightbeam/tests/*.test.mjs   # QR: encoding, fountain code, loss, CRC, packing
+node --test tests/*.test.mjs   # QR: encoding, fountain code, loss, CRC, packing
                                          # flashlight: simulated torch lag, camera jitter, noise
-node lightbeam/tests/e2e.cjs             # real browser: QR and flashlight, sender → simulated camera → receiver
+node tests/e2e.cjs                      # real browser: QR and flashlight, sender → simulated camera → receiver
 ```
