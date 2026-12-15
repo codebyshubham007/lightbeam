@@ -54,10 +54,42 @@
     updateEstimate();
   }));
 
+  // A phone photo has far more detail than a phone screen can show. Sending
+  // a 1600-pixel JPEG of about 250 KB instead of a 1–5 MB original looks the
+  // same on the receiving phone and takes seconds instead of minutes.
+  const SHRINK_TARGET = 250 * 1024;
+  async function shrinkImage(file) {
+    if (!/^image\/(jpeg|png|webp|heic|heif|bmp)$/.test(file.type) || file.size <= SHRINK_TARGET) return null;
+    let bmp;
+    try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (_) { return null; }
+    const c = document.createElement('canvas');
+    let best = null;
+    for (const [side, q] of [[1600, 0.8], [1600, 0.7], [1280, 0.7], [1024, 0.65], [800, 0.6]]) {
+      const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; // transparent PNG areas become white, not black
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+      if (!blob) break;
+      best = { blob, w: c.width, h: c.height };
+      if (blob.size <= SHRINK_TARGET) break;
+    }
+    bmp.close && bmp.close();
+    if (!best || best.blob.size >= file.size) return null;
+    const base = file.name.replace(/\.[^.]+$/, '') || 'photo';
+    return { name: base + '.jpg', mime: 'image/jpeg', data: new Uint8Array(await best.blob.arrayBuffer()), w: best.w, h: best.h };
+  }
+
   async function pickFile(file) {
     if (!file) return;
     const data = new Uint8Array(await file.arrayBuffer());
     picked = { name: file.name, mime: file.type || 'application/octet-stream', data };
+    picked.small = await shrinkImage(file);
+    $('shrink-row').hidden = !picked.small;
+    if (picked.small) $('shrink-info').textContent = `(${fmtBytes(data.length)} → ${fmtBytes(picked.small.data.length)}, ${picked.small.w}×${picked.small.h})`;
     const url = URL.createObjectURL(file);
     let thumb = '';
     if (picked.mime.startsWith('image/')) thumb = `<img src="${url}" alt="">`;
@@ -89,6 +121,7 @@
   $('fps').addEventListener('input', () => { $('fps-out').textContent = $('fps').value; updateEstimate(); });
   $('rgb').addEventListener('change', updateEstimate);
   $('codes').addEventListener('change', updateEstimate);
+  $('shrink').addEventListener('change', updateEstimate);
 
   function currentInput() {
     if (tab === 'text') {
@@ -96,6 +129,7 @@
       if (!text.trim()) return null;
       return { name: 'story.txt', mime: 'text/plain;charset=utf-8', data: new TextEncoder().encode(text) };
     }
+    if (picked && picked.small && $('shrink').checked) return picked.small;
     return picked;
   }
 

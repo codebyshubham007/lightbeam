@@ -62,6 +62,21 @@ Speed = **codes on screen × colour layers × frames per second × bytes per cod
 
 Presets stay at 15 fps or below on purpose. A phone camera takes about 30 pictures a second, so each frame is then seen in at least two pictures, and fewer pictures catch the moment one frame changes into the next (those can't be read).
 
+### Big photos in about 10 seconds
+
+A 1 MB file needs about 40 s even on Max (measured: 39 s for 1 MB of data that can't be zipped). No phone camera can read QR codes fast enough to move 1 MB in 10 s (that would need about 100 KB/s).
+
+But a phone photo has far more detail than a phone screen can show. So for photos over 250 KB the sender offers **"Shrink photo for speed"** (on by default): it sends a 1600-pixel JPEG of at most about 250 KB, which looks the same on the receiving phone. Untick it to send the original.
+
+| Test | Sent | Time |
+|---|---|---|
+| 1 MB random data, Max, held still | 1.00 MB | 39 s |
+| 1 MB random data, Fast, shaky hand | 1.00 MB | 88 s |
+| 972 KB photo, shrunk, Max, held still | 86 KB (1600×1200) | 3.4 s |
+| 972 KB photo, shrunk, Fast, shaky hand | 86 KB (1600×1200) | 7.9 s |
+
+The test photo is smoother than a real one. A real phone photo usually shrinks to about 250 KB, which takes about 10 s on Max.
+
 ### Holding the phone steady (accuracy)
 
 - **Lean the phone on something** (a book, a cup, a phone stand). This matters more than anything else.
