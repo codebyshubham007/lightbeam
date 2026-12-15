@@ -44,6 +44,8 @@
       this.scanWindow = [];
       this.locked = null; // 'bw' or 'rgb' once one works
       this.misses = 0;
+      this.autoTick = 0;
+      this.inView = 0;
       this.inflight = 0;
       this.finishing = false;
       this._drawGrid();
@@ -87,6 +89,14 @@
       await video.play().catch(() => {});
       const track = this.stream.getVideoTracks()[0];
       try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) { /* optional */ }
+      // Filming a bright screen: one step darker exposure so the codes don't
+      // wash out, and a shorter exposure means less blur from a shaky hand.
+      try {
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        const ec = caps.exposureCompensation;
+        if (ec && ec.min < 0) await track.applyConstraints({ advanced: [{ exposureCompensation: Math.max(ec.min, -1) }] });
+      } catch (_) { /* optional */ }
+      this.track = track;
       msg.textContent = this.detector ? 'Scanning (fast built-in scanner)' : 'Scanning';
       try {
         const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
@@ -130,9 +140,29 @@
       this._schedule();
     }
 
+    /**
+     * In Auto, while nothing is locked, only every 4th picture also tries the
+     * slow 8-colour scan, so aiming stays quick and smooth.
+     */
     _jobMode() {
       const mode = this.els.mode.value;
-      return mode === 'auto' ? (this.locked || 'auto') : mode;
+      if (mode !== 'auto') return mode;
+      if (this.locked) return this.locked;
+      return ++this.autoTick % 4 === 0 ? 'auto' : 'bw';
+    }
+
+    /** Tap the camera view to focus there (where the browser allows it). */
+    async focusAt(fx, fy) {
+      const t = this.track;
+      if (!t || !t.getCapabilities) return;
+      const caps = t.getCapabilities();
+      try {
+        const adv = {};
+        if (caps.pointsOfInterest !== undefined || 'pointsOfInterest' in caps) adv.pointsOfInterest = [{ x: fx, y: fy }];
+        if (caps.focusMode && caps.focusMode.includes('single-shot')) adv.focusMode = 'single-shot';
+        if (Object.keys(adv).length) await t.applyConstraints({ advanced: [adv] });
+        setTimeout(() => t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}), 3000);
+      } catch (_) { /* optional */ }
     }
 
     _startPool() {

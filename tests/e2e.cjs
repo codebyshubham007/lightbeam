@@ -88,6 +88,19 @@ async function transfer(page, { setup, mode = 'auto', expect }) {
       },
     });
 
+    console.log('4b) same image, Fast preset, shaky hand (wobble, tilt, extra blur)');
+    await page.evaluate(() => { window.shaky = true; });
+    await transfer(page, {
+      setup: async (f) => {
+        await f.setInputFiles('#file-input', path.join(ROOT, 'icons/icon-512.png'));
+        await f.click('[data-codes="2"]');
+      },
+      expect: async (rf) => {
+        await rf.waitForFunction(() => document.querySelector('#preview img')?.naturalWidth === 512);
+      },
+    });
+    await page.evaluate(() => { window.shaky = false; });
+
     console.log('5) same image, 2 codes in 8-colour mode');
     await transfer(page, {
       setup: async (f) => {

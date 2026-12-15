@@ -156,6 +156,10 @@
   }, onReceived);
 
   $('reset-recv').addEventListener('click', () => receiver.reset());
+  $('video').addEventListener('click', (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    receiver.focusAt((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  });
   $('switch-cam').addEventListener('click', () => receiver.switchCamera().catch(() => {}));
   $('again').addEventListener('click', () => { history.replaceState({ id: 'v-recv' }, ''); show('v-recv', false); });
 

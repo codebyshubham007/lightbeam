@@ -32,9 +32,19 @@
     g.fillRect(0, 0, 1280, 720);
     if (q && q.width) {
       g.save();
-      g.filter = 'blur(0.6px) brightness(0.9) contrast(0.9)';
-      g.translate(640, 360);
-      g.rotate(0.03);
+      if (window.shaky) {
+        // A shaky hand: the picture wobbles, tilts and smears a little more
+        // in every camera frame.
+        const t = performance.now() / 1000;
+        g.filter = `blur(${(0.9 + Math.random() * 0.8).toFixed(2)}px) brightness(0.9) contrast(0.85)`;
+        g.translate(640 + Math.sin(t * 7) * 45 + (Math.random() - 0.5) * 20, 360 + Math.cos(t * 5) * 30 + (Math.random() - 0.5) * 20);
+        g.rotate(0.03 + Math.sin(t * 3) * 0.08);
+        g.scale(0.92 + Math.sin(t * 2) * 0.06, 0.92 + Math.sin(t * 2) * 0.06);
+      } else {
+        g.filter = 'blur(0.6px) brightness(0.9) contrast(0.9)';
+        g.translate(640, 360);
+        g.rotate(0.03);
+      }
       // Fit the sender's canvas (1, 2 or 4 codes) into the picture, keeping its shape.
       const k = Math.min(1100 / q.width, 620 / q.height);
       const w = q.width * k, h = q.height * k;

@@ -55,10 +55,21 @@ Speed = **codes on screen × colour layers × frames per second × bytes per cod
 |---|---|---|---|---|
 | Easy | 1 | 300 (version 12) | 10 | 3 KB/s |
 | Fast (default) | 2 side by side | 550 (version 17) | 15 | 16 KB/s |
-| Turbo | 4 (2 × 2) | 300 (version 12) | 20 | 24 KB/s |
-| Max | 4 (2 × 2) | 550 (version 17) | 20 | 44 KB/s |
+| Turbo | 4 (2 × 2) | 300 (version 12) | 15 | 18 KB/s |
+| Max | 4 (2 × 2) | 550 (version 17) | 15 | 33 KB/s |
 
 **8-colour mode** layers three QR codes in red, green and blue, so each frame carries 3× the data. It is experimental: it needs a bright, steady screen.
+
+Presets stay at 15 fps or below on purpose. A phone camera takes about 30 pictures a second, so each frame is then seen in at least two pictures, and fewer pictures catch the moment one frame changes into the next (those can't be read).
+
+### Holding the phone steady (accuracy)
+
+- **Lean the phone on something** (a book, a cup, a phone stand). This matters more than anything else.
+- The receiver sets the camera **one step darker** (-1 EV), so the bright screen doesn't wash out and each picture has a shorter exposure, which means less blur from a shaky hand.
+- **Tap the camera picture to focus** (Android app, and browsers that support it).
+- The camera view says live how many codes it sees ("Seeing 4 codes ✓" or "No code yet: move closer").
+- In Auto mode the slow 8-colour scan is only tried on every 4th picture until a mode works, so aiming stays quick.
+- Missed frames don't matter: thanks to the fountain code, any frames will do.
 
 ### How the fast design works
 
